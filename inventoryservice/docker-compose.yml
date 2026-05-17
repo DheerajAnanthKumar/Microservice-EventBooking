@@ -1,0 +1,104 @@
+services:
+  mysql:
+    image: ${APP_DB_IMAGE}
+    container_name: mysql
+    restart: ${DOCKER_RESTART_POLICY}
+    environment:
+      MYSQL_ROOT_PASSWORD: ${APP_DB_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${APP_DB_NAME}
+    ports:
+      - "${APP_DB_PORT}:3306"
+    volumes:
+      - ./docker/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - db-data:/var/lib/mysql
+      - db-data:/var/log/mysql
+
+  zookeeper:
+    image: ${ZOOKEEPER_IMAGE}
+    hostname: zookeeper
+    container_name: zookeeper
+    ports:
+      - "${ZOOKEEPER_PORT}:2181"
+    environment:
+      ZOOKEEPER_CLIENT_PORT: ${ZOOKEEPER_PORT}
+      ZOOKEEPER_TICK_TIME: 3000
+
+  kafka-broker:
+    image: ${KAFKA_IMAGE}
+    container_name: kafka-broker
+    ports:
+      - "${KAFKA_PORT_EXTERNAL}:9092"
+      - "${KAFKA_PORT_INTERNAL}:29092"
+    depends_on:
+      - zookeeper
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: 'zookeeper:${ZOOKEEPER_PORT}'
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT, PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-broker:${KAFKA_PORT_INTERNAL}, PLAINTEXT_HOST://localhost:${KAFKA_PORT_EXTERNAL}
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+
+  kafka-ui:
+    container_name: kafka-ui
+    image: ${KAFKA_UI_IMAGE}
+    ports:
+      - "${KAFKA_UI_PORT}:8080"
+    depends_on:
+      - kafka-broker
+    environment:
+      KAFKA_CLUSTERS_NAME: local
+      KAFKA_CLUSTERS_BOOTSTRAPSERVERS: kafka-broker:${KAFKA_PORT_INTERNAL}
+      DYNAMIC_CONFIG_ENABLED: 'true'
+
+  kafka-schema-registry:
+    image: ${SCHEMA_REGISTRY_IMAGE}
+    hostname: kafka-schema-registry
+    container_name: kafka_schema-registry
+    depends_on:
+      - kafka-broker
+    ports:
+      - "${SCHEMA_REGISTRY_PORT}:8081"
+    environment:
+      SCHEMA_REGISTRY_HOST_NAME: kafka-schema-registry
+      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: 'kafka-broker:${KAFKA_PORT_INTERNAL}'
+      SCHEMA_REGISTRY_LISTENERS: http://kafka-schema-registry:8081
+
+  keycloak-db:
+    container_name: keycloak-mysql
+    image: ${KEYCLOAK_DB_IMAGE}
+    volumes:
+      - ./volume-data/mysql_keycloak_data:/var/lib/mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${KEYCLOAK_DB_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${KEYCLOAK_DB_NAME}
+      MYSQL_USER: ${KEYCLOAK_DB_USER}
+      MYSQL_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+
+  keycloak:
+    container_name: keycloak
+    image: ${KEYCLOAK_IMAGE}
+    command:
+      - start-dev
+      - --import-realm
+    environment:
+      KC_DB: mysql
+      KC_DB_URL_HOST: keycloak-db
+      KC_DB_URL_DATABASE: ${KEYCLOAK_DB_NAME}
+      KC_DB_USERNAME: ${KEYCLOAK_DB_USER}
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN_USER}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+
+      KC_HTTP_ENABLED: "${KEYCLOAK_HTTP_ENABLED}"
+      KC_HOSTNAME_STRICT: "${KEYCLOAK_HOSTNAME_STRICT}"
+      KC_SPI_LOGIN_PROTOCOL_OPENID_CONNECT_SSL_REQUIRED: "${KEYCLOAK_SSL_REQUIRED}"
+    ports:
+      - "${KEYCLOAK_PORT}:8080"
+    volumes:
+      - ./docker/keycloak/realms/:/opt/keycloak/data/import/
+    depends_on:
+      - keycloak-db
+
+volumes:
+  db-data:

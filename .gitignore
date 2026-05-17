@@ -1,0 +1,22 @@
+# Target build directories
+**/target/
+**/build/
+
+# IntelliJ IDEA internal files
+**/.idea/
+**/*.iml
+**/*.iws
+
+# Maven wrapper runtime files
+**/.mvn/
+**/mvnw
+**/mvnw.cmd
+
+# System files
+.DS_Store
+**/Thumbs.db
+
+# Local environment configuration files 
+# (Keep your secrets offline!)
+**/.env
+
